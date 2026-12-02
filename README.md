@@ -2,8 +2,6 @@
 
 This repository contains Arch package recipes (`PKGBUILD` files), packaging inputs for ZelixOS applications, and the pacman repository indexes used to distribute stable ZelixOS packages.
 
-![ZelixRepo package publishing flow](docs/images/zelixrepo-packages.svg)
-
 Application code lives in each application's source repository. This repository defines how that code is assembled into packages and how package files are indexed and published. Published package archives are attached to the [`stable` GitHub Release](https://github.com/ZelixOS/zelix-repo/releases/tag/stable), rather than committed as large binaries in the source tree.
 
 ## What is here
