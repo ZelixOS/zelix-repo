@@ -235,16 +235,6 @@ QTreeWidget#driver_tree QHeaderView::section {
     font-weight: bold;
 }
 
-QPlainTextEdit#terminal_output {
-    background-color: #17181D;
-    color: #D8D8DE;
-    border: 1px solid #2B2C34;
-    border-radius: 6px;
-    padding: 8px;
-    font-family: monospace;
-    font-size: 12px;
-}
-
 QPlainTextEdit#driver_output {
     background-color: #17181D;
     color: #D8D8DE;

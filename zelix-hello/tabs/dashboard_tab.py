@@ -1,9 +1,9 @@
 import os
 import shutil
-import subprocess
+import tempfile
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QHBoxLayout,
                              QPushButton, QGridLayout, QComboBox, QSpacerItem,
-                             QSizePolicy, QDialog, QPlainTextEdit)
+                             QSizePolicy, QDialog, QPlainTextEdit, QMessageBox)
 from PyQt6.QtCore import Qt, QUrl, QSize
 from PyQt6.QtGui import QDesktopServices, QIcon
 from utils.translations import Translator
@@ -244,10 +244,13 @@ class DashboardTab(QWidget):
         self.btn_autostart.setObjectName("toggle_btn")
         self.btn_autostart.clicked.connect(self.toggle_autostart)
 
-        self.autostart_path = os.path.expanduser("~/.config/autostart/zelix-hello.desktop")
+        self.autostart_path = os.path.join(
+            os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+            "autostart", "zelix-hello.desktop"
+        )
         self.system_autostart_path = "/etc/xdg/autostart/zelix-hello.desktop"
 
-        if os.path.exists(self.autostart_path) or os.path.exists(self.system_autostart_path):
+        if self._autostart_enabled():
             self.btn_autostart.setChecked(True)
             self.btn_autostart.setText(Translator.get("toggle_on"))
         else:
@@ -315,45 +318,51 @@ class DashboardTab(QWidget):
         else:
             self.btn_autostart.setText(Translator.get("toggle_off"))
 
-    def toggle_autostart(self):
-        autostart_dir = os.path.expanduser("~/.config/autostart")
-        if not os.path.exists(autostart_dir):
-            os.makedirs(autostart_dir, exist_ok=True)
-
-        if self.btn_autostart.isChecked():
-            self.btn_autostart.setText(Translator.get("toggle_on"))
-            desktop_content = (
-                "[Desktop Entry]\n"
-                "Type=Application\n"
-                "Name=Zelix Hello\n"
-                "Comment=Welcome to ZelixOS\n"
-                "Exec=zelix-hello\n"
-                "Icon=zelixos\n"
-                "Terminal=false\n"
-            )
+    def _autostart_enabled(self):
+        if os.path.lexists(self.autostart_path):
             try:
-                orig_file = "/usr/share/applications/zelix-hello.desktop"
-                if os.path.exists(self.autostart_path) or os.path.islink(self.autostart_path):
-                    os.remove(self.autostart_path)
-                if os.path.exists(orig_file):
-                    os.symlink(orig_file, self.autostart_path)
-                else:
-                    with open(self.autostart_path, "w", encoding="utf-8") as f:
-                        f.write(desktop_content)
-            except Exception as e:
-                print(f"Error enabling autostart: {e}")
-        else:
-            self.btn_autostart.setText(Translator.get("toggle_off"))
-            # Remove user autostart
-            if os.path.exists(self.autostart_path) or os.path.islink(self.autostart_path):
-                try:
-                    os.remove(self.autostart_path)
-                except Exception as e:
-                    print(f"Error disabling user autostart: {e}")
+                with open(self.autostart_path, encoding="utf-8", errors="replace") as entry:
+                    return not any(line.strip().casefold() in (
+                        "hidden=true", "x-gnome-autostart-enabled=false"
+                    ) for line in entry)
+            except OSError:
+                return False
+        return os.path.exists(self.system_autostart_path)
 
-            # Remove system autostart
-            if os.path.exists(self.system_autostart_path):
-                try:
-                    subprocess.run(["pkexec", "rm", "-f", self.system_autostart_path], check=False)
-                except Exception as e:
-                    print(f"Error disabling system autostart: {e}")
+    def _write_autostart_entry(self, content):
+        directory = os.path.dirname(self.autostart_path)
+        os.makedirs(directory, exist_ok=True)
+        descriptor, temporary = tempfile.mkstemp(prefix=".zelix-hello-", dir=directory)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as entry:
+                entry.write(content)
+            os.chmod(temporary, 0o644)
+            os.replace(temporary, self.autostart_path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    def toggle_autostart(self):
+        desired = self.btn_autostart.isChecked()
+        try:
+            if desired and os.path.exists(self.system_autostart_path):
+                if os.path.lexists(self.autostart_path):
+                    os.unlink(self.autostart_path)
+            elif desired:
+                self._write_autostart_entry(
+                    "[Desktop Entry]\nType=Application\nName=Zelix Hello\n"
+                    "Exec=zelix-hello\nIcon=zelixos\nTerminal=false\n"
+                )
+            else:
+                # A per-user override disables the packaged system autostart.
+                self._write_autostart_entry(
+                    "[Desktop Entry]\nType=Application\nName=Zelix Hello\nHidden=true\n"
+                )
+            if self._autostart_enabled() != desired:
+                raise OSError("Autostart state did not change")
+        except OSError as error:
+            QMessageBox.warning(self, Translator.get("msg_error"),
+                                Translator.get("autostart_failed").format(error=error))
+        self.btn_autostart.setChecked(self._autostart_enabled())
+        self.btn_autostart.setText(Translator.get("toggle_on" if self.btn_autostart.isChecked()
+                                               else "toggle_off"))

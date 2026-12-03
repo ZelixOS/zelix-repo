@@ -21,6 +21,7 @@ class CommandRunner(QThread):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                errors="replace",
                 bufsize=1
             )
 
@@ -29,7 +30,7 @@ class CommandRunner(QThread):
                 if output == '' and process.poll() is not None:
                     break
                 if output:
-                    self.output_signal.emit(output.strip())
+                    self.output_signal.emit(output.rstrip("\r\n"))
 
             rc = process.poll()
             self.finished_signal.emit(rc)

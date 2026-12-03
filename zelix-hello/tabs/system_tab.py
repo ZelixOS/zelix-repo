@@ -2,11 +2,13 @@ import os
 import shlex
 import shutil
 import subprocess
+import tempfile
+import time
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QPushButton,
-                             QGroupBox, QMessageBox, QPlainTextEdit, QHBoxLayout,
+                             QGroupBox, QMessageBox, QHBoxLayout,
                              QGridLayout)
-from PyQt6.QtCore import Qt
-from utils.command_runner import CommandRunner
+from PyQt6.QtCore import Qt, QTimer
+from utils.terminal import terminal_launch_command
 from utils.translations import Translator
 
 class SystemTab(QWidget):
@@ -14,7 +16,13 @@ class SystemTab(QWidget):
         super().__init__()
         self.parent_window = parent_window
         self._init_ui()
-        self.runner = None
+        self.command_process = None
+        self.command_status_file = None
+        self.command_log_file = None
+        self.command_started_at = None
+        self.command_timer = QTimer(self)
+        self.command_timer.setInterval(750)
+        self.command_timer.timeout.connect(self._check_command_process)
         Translator.add_listener(self)
 
     def _init_ui(self):
@@ -91,14 +99,6 @@ class SystemTab(QWidget):
 
         layout.addWidget(self.maint_group)
 
-        # Terminal Output Area
-        self.lbl_terminal = QLabel()
-        self.terminal_output = QPlainTextEdit()
-        self.terminal_output.setObjectName("terminal_output")
-        self.terminal_output.setReadOnly(True)
-        layout.addWidget(self.lbl_terminal)
-        layout.addWidget(self.terminal_output)
-
         self.retranslate_ui()
 
     def set_buttons_enabled(self, enabled):
@@ -124,10 +124,6 @@ class SystemTab(QWidget):
         self.btn_remove_orphans.setText(Translator.get("sys_remove_orphans"))
         self.btn_optimize_mirrors.setText(Translator.get("sys_optimize_mirrors"))
         self.btn_enable_flathub.setText(Translator.get("sys_enable_flathub"))
-        self.lbl_terminal.setText(Translator.get("terminal_label"))
-
-    def log_output(self, text):
-        self.terminal_output.appendPlainText(text)
 
     def launch_zelix_updater(self):
         if shutil.which("zelix-updater"):
@@ -148,17 +144,21 @@ class SystemTab(QWidget):
             QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
-            self.terminal_output.clear()
             self.run_command(["pacman", "-Syu", "--noconfirm"])
 
     def run_remove_orphans(self):
-        self.terminal_output.clear()
         no_orphans = shlex.quote(Translator.get("no_orphans"))
         command = [
             "bash", "-c",
-            "orphans=$(pacman -Qdtq); "
+            "error_file=$(mktemp) || exit $?; trap 'rm -f -- \"$error_file\"' EXIT; "
+            "orphans=$(pacman -Qdtq 2>\"$error_file\"); query_rc=$?; "
+            "if [ \"$query_rc\" -ne 0 ]; then "
+            f"if [ \"$query_rc\" -eq 1 ] && [ -z \"$orphans\" ] && [ ! -s \"$error_file\" ]; "
+            f"then echo {no_orphans}; exit 0; fi; "
+            "cat \"$error_file\" >&2; exit \"$query_rc\"; fi; "
+            "if [ -s \"$error_file\" ]; then cat \"$error_file\" >&2; fi; "
             "if [ -n \"$orphans\" ]; then "
-            "echo \"$orphans\" | pkexec pacman -Rns - --noconfirm; "
+            "printf '%s\\n' \"$orphans\" | pkexec pacman -Rns - --noconfirm; "
             f"else echo {no_orphans}; fi"
         ]
         self.run_command(command, use_pkexec=False)
@@ -186,18 +186,28 @@ class SystemTab(QWidget):
             )
             return
 
-        self.terminal_output.clear()
-        country = self.get_user_country()
-        if country:
-            cmd_str = f"rate-mirrors --allow-root --entry-country {country} arch > /etc/pacman.d/mirrorlist"
-        else:
-            cmd_str = "rate-mirrors --allow-root arch > /etc/pacman.d/mirrorlist"
-
-        command = ["bash", "-c", cmd_str]
+        command = ["bash", "-c", self.mirror_update_script(self.get_user_country())]
         self.run_command(command, use_pkexec=True)
 
+    @staticmethod
+    def mirror_update_script(country=None, target="/etc/pacman.d/mirrorlist"):
+        target = shlex.quote(target)
+        args = ["rate-mirrors", "--allow-root"]
+        if country:
+            args.extend(("--entry-country", country))
+        args.append("arch")
+        return (
+            "set -e; target=" + target + "; "
+            "temporary=$(mktemp \"${target%/*}/.mirrorlist.XXXXXX\"); "
+            "trap 'rm -f -- \"$temporary\"' EXIT; "
+            + shlex.join(args) + " > \"$temporary\"; "
+            "if [ ! -s \"$temporary\" ]; then echo 'error: empty mirror list' >&2; exit 1; fi; "
+            "if [ -e \"$target\" ]; then chmod --reference=\"$target\" \"$temporary\"; "
+            "else chmod 644 \"$temporary\"; fi; "
+            "mv -f -- \"$temporary\" \"$target\""
+        )
+
     def enable_flathub(self):
-        self.terminal_output.clear()
         success_text = shlex.quote(Translator.get("flathub_success"))
         cmd_str = (
             "if ! command -v flatpak &>/dev/null; then pkexec pacman -S --noconfirm flatpak; fi && "
@@ -208,19 +218,79 @@ class SystemTab(QWidget):
         self.run_command(command, use_pkexec=False)
 
     def run_command(self, cmd_list, use_pkexec=True):
-        self.set_buttons_enabled(False)
-        self.log_output(f"[{Translator.get('status_running')}]")
-        self.runner = CommandRunner(cmd_list, use_pkexec=use_pkexec)
-        self.runner.output_signal.connect(self.log_output)
-        self.runner.error_signal.connect(self.log_output)
-        self.runner.finished_signal.connect(self.on_finished)
-        self.runner.start()
+        if self.command_status_file is not None:
+            return
+        status_file = None
+        log_file = None
+        try:
+            descriptor, status_file = tempfile.mkstemp(prefix="zelix-hello-system-")
+            os.close(descriptor)
+            descriptor, log_file = tempfile.mkstemp(prefix="zelix-hello-system-log-")
+            os.close(descriptor)
+            command = ["pkexec", *cmd_list] if use_pkexec else cmd_list
+            status_path = shlex.quote(status_file)
+            log_path = shlex.quote(log_file)
+            done_text = shlex.quote(Translator.get("sys_terminal_done"))
+            exit_handler = (
+                'code=$?; if [ "$code" -eq 0 ] && '
+                'grep -Eiq "^[[:space:]]*(error|hata|fehler|errore|erreur):" ' + log_path
+                + '; then code=1; fi; printf "%s\\n" "$code" > ' + status_path
+                + '; printf "\\n%s\\n" ' + done_text + '; read -r'
+            )
+            script = (
+                "set -o pipefail; trap " + shlex.quote(exit_handler) + " EXIT; "
+                + "printf 'running\\n' > " + status_path + "; "
+                + shlex.join(command) + " 2>&1 | tee " + log_path
+            )
+            launch = terminal_launch_command(["bash", "-lc", script])
+            if launch is None:
+                os.unlink(status_file)
+                os.unlink(log_file)
+                QMessageBox.warning(self, Translator.get("msg_error"),
+                                    Translator.get("msg_unsupported_term"))
+                return
+            self.command_process = subprocess.Popen(launch)
+            self.command_status_file = status_file
+            self.command_log_file = log_file
+            self.command_started_at = time.monotonic()
+            self.set_buttons_enabled(False)
+            self.command_timer.start()
+        except OSError as error:
+            for path in (status_file, log_file):
+                if path and os.path.exists(path):
+                    os.unlink(path)
+            QMessageBox.warning(self, Translator.get("msg_error"),
+                                f"{Translator.get('msg_term_fail')} {error}")
 
-    def on_finished(self, rc):
+    def _check_command_process(self):
+        if self.command_status_file is None:
+            self.command_timer.stop()
+            return
+        try:
+            with open(self.command_status_file, encoding="ascii") as result:
+                status = result.read().strip()
+        except OSError:
+            return
+        if status == "running":
+            return
+        try:
+            rc = int(status)
+        except ValueError:
+            if status or self.command_process.poll() is None:
+                return
+            if self.command_process.returncode == 0 and time.monotonic() - self.command_started_at < 8:
+                return
+            rc = self.command_process.returncode or -1
+        self.command_timer.stop()
+        os.unlink(self.command_status_file)
+        if self.command_log_file and os.path.exists(self.command_log_file):
+            os.unlink(self.command_log_file)
+        self.command_status_file = None
+        self.command_log_file = None
+        self.command_process = None
+        self.command_started_at = None
         self.set_buttons_enabled(True)
         if rc == 0:
-            self.log_output(f"\n[{Translator.get('msg_success')}]")
             QMessageBox.information(self, Translator.get("msg_success"), Translator.get("msg_success"))
         else:
-            self.log_output(f"\n[{Translator.get('msg_error')} - Code: {rc}]")
             QMessageBox.warning(self, Translator.get("msg_error"), Translator.get("msg_error"))

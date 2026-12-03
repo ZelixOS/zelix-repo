@@ -1,0 +1,50 @@
+/* Light theme controls need visible edges against the white page. */
+QPushButton, QPushButton#back_btn, QPushButton#dashboard_action,
+QPushButton#dashboard_link, QPushButton#toggle_btn {
+    background-color: #f0f0f2;
+    color: #242428;
+    border: 1px solid #b8b8c0;
+}
+
+QPushButton:hover, QPushButton#back_btn:hover,
+QPushButton#dashboard_action:hover, QPushButton#dashboard_link:hover,
+QPushButton#toggle_btn:hover {
+    background-color: #e1e1e6;
+    color: #17171a;
+    border-color: #777783;
+}
+
+QPushButton:pressed, QPushButton#back_btn:pressed,
+QPushButton#dashboard_action:pressed, QPushButton#dashboard_link:pressed {
+    background-color: #d3d3da;
+    border-color: #666673;
+}
+
+QPushButton#dashboard_primary:hover, QPushButton#primary_btn:hover,
+QPushButton#launch_installer_btn:hover, QPushButton#toggle_btn:checked:hover {
+    background-color: #414147;
+    color: #ffffff;
+    border-color: #414147;
+}
+
+QPushButton#social_btn {
+    background-color: #303036;
+    border: 1px solid #303036;
+}
+
+QPushButton#social_btn:hover {
+    background-color: #50505a;
+    border-color: #50505a;
+}
+
+QPushButton:disabled, QPushButton#primary_btn:disabled {
+    background-color: #f4f4f5;
+    color: #767680;
+    border-color: #d2d2d8;
+}
+
+QComboBox {
+    background-color: #f6f6f7;
+    color: #242428;
+    border-color: #b8b8c0;
+}

@@ -549,11 +549,11 @@ class AppsTab(QWidget):
             package for package in attempted_packages
             if not self._is_installed(package)
         ]
-        if not missing_packages:
+        if return_code == 0 and not missing_packages:
             QMessageBox.information(
                 self, Translator.get("msg_success"), Translator.get("apps_install_finished")
             )
-        else:
+        elif missing_packages:
             QMessageBox.warning(
                 self,
                 Translator.get("msg_error"),
@@ -561,6 +561,11 @@ class AppsTab(QWidget):
                     packages="\n".join(f"- {package}" for package in missing_packages),
                     code=return_code,
                 ),
+            )
+        else:
+            QMessageBox.warning(
+                self, Translator.get("msg_error"),
+                Translator.get("apps_install_failed").format(code=return_code),
             )
 
     def retranslate_ui(self):
