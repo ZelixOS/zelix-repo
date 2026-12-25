@@ -13,6 +13,7 @@ Application code lives in each application's source repository. This repository 
 | `zelixins/` | Graphical installer package recipe and packaging files |
 | `zelix-cli/` | Zelix CLI package recipe and command script |
 | `zelixpen/` | ZelixPen package recipe and packaging files |
+| [`zelix-touchdrv/`](https://github.com/ZelixOS/zelix-touchdrv) | DKMS optical touch driver for FATIH smart boards. Install matching kernel headers. |
 | `paru/`, `yay/` | AUR helper recipes used by the project |
 | `x86_64/` | Repository database, file index, and tracked package metadata |
 | `.github/workflows/` | Package publishing automation |
