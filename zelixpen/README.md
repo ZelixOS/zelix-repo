@@ -37,7 +37,7 @@ English, Turkish, and Spanish are supported. Use the language selector to change
 
 ## ZelixPen 1.2 · Sınıfta kullanım
 
-- Kalem, fosforlu kalem, silgi, lazer, metin ve geometrik şekiller üst sırada.
+- Kalem, fosforlu kalem, silgi, lazer, metin ve geometrik şekiller sol kenardaki dikey araç çubuğunda. Çubuğu üstteki tutamaçtan sürükleyebilirsiniz.
   Lazer yalnızca dokunurken görünür. Metin eklemek için konuma dokunun.
 - Renklerden birine dokunun veya özel bir renk seçin. Kalınlık sürgüsü
   kalem, silgi, fosforlu kalem ve yazı boyutunu etkiler.
@@ -49,7 +49,8 @@ English, Turkish, and Spanish are supported. Use the language selector to change
 - Sayfa sayacının yanındaki **+** yeni sayfa ekler. **‹** ve **›** ile
   sayfa değiştirin. Her sayfanın kendi geri alma geçmişi vardır.
   Temizlenen çizimleri geri alma düğmesiyle kurtarabilirsiniz.
-- Sağ üstteki **−** alt iki sırayı kapatır. **+** ile yeniden açın.
+- Sağ üstteki **−** renk, kalınlık, sayfa ve dosya seçeneklerini gizler.
+  **+** ile yeniden açın.
 - **PNG** yalnızca açık sayfayı, **PDF** bütün sayfaları kaydeder.
   Masaüstü modunda alttaki uygulamalar dosyaya girmez. PNG zemini
   şeffaftır. PDF görüntüleyicileri şeffaf alanı genellikle beyaz gösterir.

@@ -1,11 +1,11 @@
 pkgname=zelixpen
-pkgver=1.2.0
+pkgver=1.2.1
 pkgrel=1
 pkgdesc="ZelixOS on-screen drawing and annotation tool"
 arch=('any')
 url="https://github.com/ZelixOS/zelixpen"
 license=('custom')
-depends=('python' 'python-pyqt6' 'qt6-translations')
+depends=('python' 'python-pyqt6' 'qt6-translations' 'qt6-svg')
 options=('!debug' '!strip')
 source=('main.py' 'language_support.py' 'theme_support.py' 'zelixpen.desktop')
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
