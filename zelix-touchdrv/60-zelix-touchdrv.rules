@@ -1,0 +1,12 @@
+SUBSYSTEM!="usb", GOTO="zelix_touch_end"
+ENV{DEVTYPE}!="usb_device", GOTO="zelix_touch_end"
+
+# PRODUCT stays available on removal even when sysfs attributes are gone.
+ENV{PRODUCT}=="6615/84/*|6615/85/*|6615/86/*|6615/87/*|6615/88/*|6615/c20/*", ENV{.ZELIX_TOUCH}="touch2"
+ENV{PRODUCT}=="2621/2201/*|2621/4501/*", ENV{.ZELIX_TOUCH}="touch4"
+ENV{.ZELIX_TOUCH}=="", GOTO="zelix_touch_end"
+
+ACTION=="add", RUN{builtin}+="kmod load OpticalDrv", TAG+="systemd", ENV{SYSTEMD_WANTS}+="zelix-touchdrv@$env{.ZELIX_TOUCH}.service"
+ACTION=="remove", RUN+="/usr/bin/systemctl --no-block stop zelix-touchdrv@$env{.ZELIX_TOUCH}.service"
+
+LABEL="zelix_touch_end"

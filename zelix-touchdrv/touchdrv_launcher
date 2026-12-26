@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+set -eu
+
+fail() {
+    echo "ZelixOS SBE · Dokunmatik ($type) — $2" >&2
+    exit "$1"
+}
+
+type=${1:-}
+case "$type" in
+    touch2) cameras=2 ;;
+    touch4) cameras=4 ;;
+    *) fail 64 'Geçersiz kamera tipi. touch2 veya touch4 kullanın.' ;;
+esac
+
+server="/usr/bin/$type/OpticalTouchServer.x86_64"
+[[ -x $server ]] || fail 66 "$server çalıştırılamıyor. Tahta aracından zelix-touchdrv paketini yeniden kurun."
+
+if [[ ! -d /sys/module/OpticalDrv ]] && ! modprobe OpticalDrv; then
+    depmod -a "$(uname -r)" || true
+    modprobe OpticalDrv || fail 1 "OpticalDrv yüklenemedi. $(uname -r) için çekirdek başlıklarını ve dkms status çıktısını kontrol edin."
+fi
+
+echo "ZelixOS SBE · $cameras kameralı dokunmatik sunucusu başlatılıyor ($type)."
+exec "$server"

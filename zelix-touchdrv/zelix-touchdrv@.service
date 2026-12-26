@@ -1,0 +1,12 @@
+[Unit]
+Description=ZelixOS SBE Dokunmatik Tahta Sürücüsü (%I)
+After=systemd-modules-load.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/touchdrv_launcher %i
+Restart=on-failure
+RestartPreventExitStatus=64 66
+RestartSec=2

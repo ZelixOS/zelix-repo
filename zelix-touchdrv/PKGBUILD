@@ -3,16 +3,20 @@ pkgname=zelix-touchdrv
 conflicts=(eta-touchdrv-git eta-touchdrv)
 epoch=1
 pkgver=0.5.1.r60.gbcaa798
-pkgrel=3
+pkgrel=4
 pkgdesc='ZelixOS SBE optical touch driver for two- and four-camera FATIH boards'
 arch=(x86_64)
 url=https://github.com/ZelixOS/zelix-touchdrv
 license=(GPL-3.0-or-later)
-depends=(dkms usbutils systemd libx11)
+depends=(dkms usbutils kmod systemd libx11)
 makedepends=(git)
 options=(!strip !debug)
-source=("git+https://gitlab.com/vrdons/eta-touchdrv.git#commit=bcaa79863fff06d93a1a582b75b4ba9513feb45e")
-sha256sums=('SKIP')
+source=("git+https://gitlab.com/vrdons/eta-touchdrv.git#commit=bcaa79863fff06d93a1a582b75b4ba9513feb45e"
+        touchdrv_launcher zelix-touchdrv@.service 60-zelix-touchdrv.rules)
+sha256sums=('SKIP'
+            'dd0a09ae4f70405effb1c20a7c0ad9db3f4e2ada1e90fb2c80f96839c004b500'
+            '1edcf632e9975f1659e1465c13902b323a6f8d817faba9f662781149f332e01c'
+            '05a3d8c8bb2f8a19530951fb2564f5d40a2242d1c4f8003fe56a5eceb34d8b17')
 
 package() {
     cd "$srcdir/eta-touchdrv"
@@ -25,15 +29,9 @@ package() {
     for type in touch2 touch4; do
         install -Dm755 -t "$pkgdir/usr/bin/$type" bin/"$type"/*.x86_64
     done
-    install -Dm755 touchdrv_launcher "$pkgdir/usr/bin/touchdrv_launcher"
-    local service="$pkgdir/usr/lib/systemd/system/$pkgname@.service"
-    install -Dm644 debian/eta-touchdrv@.service "$service"
-    sed -i -e 's/Description=ETA/Description=ZelixOS SBE/' \
-        -e 's/After=lightdm.service/After=systemd-modules-load.service/' \
-        -e 's/StartLimitIntervalSec=0/StartLimitIntervalSec=60\nStartLimitBurst=5/' "$service"
-    local rules="$pkgdir/usr/lib/udev/rules.d/60-$pkgname.rules"
-    install -Dm644 debian/eta-touchdrv.udev "$rules"
-    sed -i "s/eta-touchdrv@/$pkgname@/g" "$rules"
+    install -Dm755 "$srcdir/touchdrv_launcher" "$pkgdir/usr/bin/touchdrv_launcher"
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$srcdir/$pkgname@.service"
+    install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" "$srcdir/60-$pkgname.rules"
     install -Dm644 debian/eta-touchdrv.modules-load.conf "$pkgdir/usr/lib/modules-load.d/$pkgname.conf"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md debian/copyright
 }
