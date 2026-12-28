@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Zelix SBE Kontrol Merkezi
+Comment=Dokunmatik, ekran ve ağ ayarlarını yönet, sistemi denetle
+Icon=preferences-system
+Exec=zelix-sbe
+Terminal=false
+Categories=Settings;

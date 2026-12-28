@@ -1,0 +1,20 @@
+pkgname=zelix-sbe-tools
+pkgver=1.2
+pkgrel=1
+arch=(any)
+options=(!strip !debug)
+pkgdesc='ZelixOS SBE Kontrol Merkezi'
+license=(GPL-3.0-or-later)
+depends=(python-pyqt6 networkmanager iproute2 usbutils pciutils curl polkit kmod pacman kcmutils kscreen plasma-nm plasma-desktop openssl dnsmasq)
+source=(board.py recover zelix-sbe.desktop zelix-hotspot)
+sha256sums=('fd374e85888f5b11a257ce082123b5b971721afcab3ef162931bc6bbdb8a4c84'
+            'ae6db5c18920cc66be4bf69a4ccdb75eed0125d8f70c1dc667eca4fcf622b2ca'
+            '72f6ec47702baa466d64534851c6d8fe9ae5eabcd553ac501e758aa17297b572'
+            '8263736b720b140ec6ef48c690357466e267bfd481e87e4a79e4388824964917')
+package() {
+    install -Dm755 board.py "$pkgdir/usr/bin/zelix-sbe"
+    install -Dm755 recover "$pkgdir/usr/lib/zelix-sbe/recover"
+    install -Dm755 zelix-hotspot "$pkgdir/usr/lib/zelix-sbe/zelix-hotspot"
+    install -Dm644 zelix-sbe.desktop "$pkgdir/usr/share/applications/zelix-sbe.desktop"
+    install -Dm755 zelix-sbe.desktop "$pkgdir/etc/skel/Desktop/zelix-sbe.desktop"
+}

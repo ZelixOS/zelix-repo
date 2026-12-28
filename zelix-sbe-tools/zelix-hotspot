@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Temporary WPA2-only AP. Never let NetworkManager fall back to WEP/adhoc.
+set -euo pipefail
+export LC_ALL=C
+# Address only this transient profile, even if another profile has the same name.
+uuid=28ebeebe-3b44-4633-a4c2-1ee908c86664
+if [[ ${1:-} == --stop ]]; then
+    exec nmcli connection delete uuid "$uuid"
+fi
+if nmcli connection show uuid "$uuid" >/dev/null 2>&1; then
+    echo 'Önce zelix-hotspot --stop çalıştırın.' >&2
+    exit 1
+fi
+while IFS=: read -r dev type; do
+    [[ $type == wifi ]] || continue
+    [[ -z ${1:-} || $dev == "$1" ]] || continue
+    [[ $(nmcli -g WIFI-PROPERTIES.AP device show "$dev") == yes ]] || continue
+    password=$(openssl rand -hex 10)
+    nmcli connection add save no type wifi ifname "$dev" con-name zelix-sbe-hotspot \
+        connection.uuid "$uuid" connection.autoconnect no ssid zelix-hotspot \
+        wifi.mode ap wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pairwise ccmp \
+        ipv4.method shared ipv6.method disabled
+    if ! nmcli connection up uuid "$uuid" passwd-file /dev/stdin <<<"802-11-wireless-security.psk:$password"; then
+        nmcli connection delete uuid "$uuid"
+        exit 1
+    fi
+    printf 'Ağ: zelix-hotspot\nWPA2 parolası: %s\n' "$password"
+    exit 0
+done < <(nmcli -t -f DEVICE,TYPE device status)
+echo 'Erişim noktası (AP) destekleyen Wi-Fi aygıtı bulunamadı.' >&2
+exit 1

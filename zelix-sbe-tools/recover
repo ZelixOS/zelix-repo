@@ -1,0 +1,53 @@
+#!/bin/bash
+# Only fixed actions are accepted by this pkexec helper.
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C
+cd /
+[[ $EUID == 0 && $# == 1 ]] || exit 2
+case "$1" in
+    network)
+        systemctl restart systemd-resolved.service NetworkManager.service
+        resolvectl flush-caches
+        ;;
+    sync)
+        # Refresh databases without installing any packages on the live medium.
+        [[ -e /usr/share/zelix/sbe-edition ]] || exit 2
+        pacman -Sy
+        ;;
+    reinstall)
+        files=(/usr/share/zelix/sbe-packages/zelix-touchdrv-*.pkg.tar.zst)
+        [[ ${#files[@]} == 1 && -f ${files[0]} ]] || exit 3
+        [[ $(pacman -Qqp "${files[0]}") == zelix-touchdrv ]] || exit 4
+        [[ -f /usr/lib/modules/$(uname -r)/build/Makefile ]] || {
+            echo 'Çalışan çekirdeğin başlıkları eksik. Güncelleme yaptıysanız yeniden başlatın.' >&2
+            exit 5
+        }
+        if installed=$(pacman -Q zelix-touchdrv 2>/dev/null); then
+            bundled=$(pacman -Qp "${files[0]}")
+            [[ $(vercmp "${installed#* }" "${bundled#* }") != 1 ]] || {
+                echo 'Kurulu sürüm daha yeni. Sürüm düşürülmedi.' >&2
+                exit 6
+            }
+        fi
+        # Keep local signature policy and prevent all remote dependency downloads.
+        options=()
+        if [[ -e /usr/share/zelix/sbe-edition && ! -f /boot/vmlinuz-linux ]]; then
+            # The ISO boots an immutable initrd outside the live root.
+            hooks=$(mktemp -d /run/zelix-touchdrv.XXXXXXXX)
+            trap 'unlink "$hooks/90-mkinitcpio-install.hook"; rmdir "$hooks"' EXIT
+            ln -s /dev/null "$hooks/90-mkinitcpio-install.hook"
+            options+=(--hookdir "$hooks")
+        fi
+        unshare --net pacman -U --noconfirm "${options[@]}" -- "${files[0]}"
+        modinfo OpticalDrv >/dev/null
+        udevadm control --reload
+        modprobe OpticalDrv
+        udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=6615
+        udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=2621
+        ;;
+    touch2|touch4)
+        modprobe OpticalDrv
+        systemctl restart "zelix-touchdrv@$1.service"
+        ;;
+    *) exit 2 ;;
+esac
